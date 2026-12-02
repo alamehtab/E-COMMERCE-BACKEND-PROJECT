@@ -70,6 +70,9 @@ exports.verifyPayment = async (req, res) => {
         if (!payment) {
             return res.status(404).json({ message: "Payment not initiated yet!" })
         }
+        if (payment.status === "success") {
+            return res.status(404).json({ message: "Payment already processed!" })
+        }
 
         payment.status = "verified"
         payment.razorpayPaymentId = razorpay_payment_id
@@ -115,12 +118,16 @@ exports.razorpayWebhook = async (req, res) => {
             // we are using 200 because if we use 400 razorpay will think that webhook failed and will retry again and again which may lead to webhook spam.
             if (!payment) {
                 console.log("Payment record not found. Ignoring webhook.");
-                return res.status(200).send("Payment not found");
+                return res.status(200).json("Payment not found");
+            }
+
+            if (payment.order) {
+                return res.status(200).json("Payment already processed and order created!")
             }
 
             if (payment.status === "success") {
                 console.log("Webhook already processed.");
-                return res.status(200).send("Already processed");
+                return res.status(200).json("Already processed");
             }
             payment.status = "success";
             payment.razorpayPaymentId = razorpayPaymentId;
@@ -130,7 +137,7 @@ exports.razorpayWebhook = async (req, res) => {
             const cart = await Cart.findOne({ user: payment.user, }).populate("items.product");
 
             if (!cart || cart.items.length === 0) {
-                return res.status(200).send("Cart empty");
+                return res.status(200).json("Cart empty");
             }
 
             let totalPrice = 0;
