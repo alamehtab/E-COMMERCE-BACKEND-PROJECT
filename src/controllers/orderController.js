@@ -76,12 +76,6 @@ exports.getOrderById = async (req, res) => {
         if (!order) {
             return res.status(404).json({ message: "Order not found" });
         }
-        if (
-            order.user.toString() !== req.user._id.toString() &&
-            req.user.role !== "admin"
-        ) {
-            return res.status(403).json({ message: "Not authorized" });
-        }
         return res.json(order);
     } catch (error) {
         return res.status(500).json({ message: error.message });
@@ -105,7 +99,7 @@ exports.updateOrderStatus = async (req, res) => {
         }
         const allowed = validTransitions[order.status]
         if (!allowed.includes(status)) {
-            return res.status(402).json({ message: `Invalid change from ${order.status} to ${status}.` })
+            return res.status(400).json({ message: `Invalid change from ${order.status} to ${status}.` })
         }
         if (status === "cancelled" && order.status !== "cancelled") {
             for (let item of order.items) {

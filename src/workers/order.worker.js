@@ -1,5 +1,5 @@
 const { Worker } = require("bullmq");
-const bullRedis = require("../config/bullRedis");
+const bullRedis = require("../config/bullRedisTemp");
 
 const fs = require("fs");
 

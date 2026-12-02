@@ -8,6 +8,7 @@ const { sendSMS } = require("../services/smsService");
 const { generateInvoice } = require("../services/invoiceService");
 const fs = require('fs')
 const orderQueue = require("../queues/order.queue");
+const Product = require("../models/product");
 
 // create payment order
 exports.createPayment = async (req, res) => {
@@ -18,9 +19,8 @@ exports.createPayment = async (req, res) => {
                 message: "Cart empty"
             });
         }
-        let totalPrice = 0
         const amount = cart.items.reduce((total, item) => total + item.product.price * item.quantity, 0);
-        totalPrice = amount * 100 // razorpay measure amount in paise
+        const totalPrice = amount * 100 // razorpay measure amount in paise
         const options = {
             amount: totalPrice,
             currency: "INR",
@@ -29,7 +29,7 @@ exports.createPayment = async (req, res) => {
         const paymentOrder = await razorpay.orders.create(options)
         const payment = await Payment.create({
             user: req.user._id,
-            amount: totalPrice,
+            amount: paymentOrder.amount,
             paymentMethod: "razorpay",
             status: "pending",
             razorpayOrderId: paymentOrder.id
@@ -51,16 +51,22 @@ exports.verifyPayment = async (req, res) => {
     try {
         const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body
 
+        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+            return res.status(400).json({
+                message: "Payment details are missing"
+            });
+        }
+
         // razorpay uses orderId and paymentId as a signature
         const body = razorpay_order_id + "|" + razorpay_payment_id
 
-        const expectedSignature = crypto.createHmac("sha256", process.env.RAZORPAY_SECRET_KEY).update(body.toString()).digest("hex")
+        const expectedSignature = crypto.createHmac("sha256", process.env.RAZORPAY_SECRET_KEY).update(body).digest("hex")
 
         if (expectedSignature !== razorpay_signature) {
             return res.status(400).json({ message: "invalid signature!" })
         }
 
-        const payment = await Payment.findOne({ razorpayOrderId: razorpay_order_id })
+        const payment = await Payment.findOne({ razorpayOrderId: razorpay_order_id, user: req.user._id })
         if (!payment) {
             return res.status(404).json({ message: "Payment not initiated yet!" })
         }
@@ -82,10 +88,11 @@ exports.razorpayWebhook = async (req, res) => {
         // razorpay send signature in header and raw json string in the body.
         const webhookSignature = req.headers["x-razorpay-signature"];
 
-        // while using webhook razorpay signs the whole body. so we have to hash the whole body
+        // while using webhook razorpay signs the whole raw body. so we have to hash the whole body
+        const rawBody = req.body
         const expectedSignature = crypto
             .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
-            .update(JSON.stringify(req.body))
+            .update(rawBody)
             .digest("hex");
 
         if (expectedSignature !== webhookSignature) {
@@ -145,11 +152,6 @@ exports.razorpayWebhook = async (req, res) => {
             });
 
             payment.order = order._id;
-            await payment.save();
-            await emailQueue.add("order-confirmation", {
-                orderId: order._id,
-                userId: payment.user
-            });
 
             for (const item of cart.items) {
                 await Product.findByIdAndUpdate(item.product._id, {
@@ -163,26 +165,6 @@ exports.razorpayWebhook = async (req, res) => {
             cart.totalPrice = 0;
             await cart.save();
 
-            // const invoice = await generateInvoice(order._id)
-            // order.invoiceUrl = invoice.invoiceUrl
-            // await order.save()
-
-            // await sendMail(payment.user.email, "Payment verfied and Order Placed!", `Your payment has been verified with order amount ${paymentEntity.amount} and orderId:${paymentEntity.order_id}.`,
-            //     [
-            //         {
-            //             fileName: `Invoices-${order._id}.pdf`,
-            //             path: invoice.pdfPath
-            //         }
-            //     ]
-            // )
-            // await fs.promises.unlink(invoice.pdfPath)
-
-            // await sendSMS(payment.user.phone, `Your payment has been verified with order amount ${paymentEntity.amount} and orderId:${paymentEntity.order_id}.`)
-
-            await orderQueue.add("process-order", {
-                orderId: order._id
-            })
-
             return res.status(200).json({ success: true, received: true, message: "Payment verified and order placed!" });
         }
         if (event === "payment.failed") {
@@ -193,6 +175,9 @@ exports.razorpayWebhook = async (req, res) => {
             const payment = await Payment.findOne({ razorpayOrderId: orderId })
             if (!payment) {
                 return res.status(200).json({ success: false, message: "Payment not found!" })
+            }
+            if (payment.status === "success") {
+                return res.status(200).json({ message: "Payment already captured!" })
             }
             if (payment.status === "failed") {
                 return res.status(200).json({ message: "Payment already marked as failed!" })
@@ -252,7 +237,7 @@ exports.razorpayWebhook = async (req, res) => {
             await payment.save()
             return res.status(200).json({ message: "Refund failed!" })
         }
-        
+
         return res.status(200).json({ message: "Event ignored!" })
     } catch (err) {
         console.error("Webhook Error:", err);

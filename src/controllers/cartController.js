@@ -9,7 +9,7 @@ exports.addToCart = async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
     if (quantity > product.stock) {
-      return res.status(400).json({ message: "limited stock!" })
+      return res.status(400).json({ message: "limited stock! Try decreasing quantity." })
     }
     let cart = await Cart.findOne({ user: req.user._id });
     if (!cart) {
@@ -24,7 +24,7 @@ exports.addToCart = async (req, res) => {
     if (itemIndex > -1) {
       const newQuantity = cart.items[itemIndex].quantity + quantity;
       if (newQuantity > product.stock) {
-        return res.status(400).json({ message: "Limited stocks!" })
+        return res.status(400).json({ message: "Limited stocks! Try decreasing quantity." })
       }
       cart.items[itemIndex].quantity = newQuantity
     } else {

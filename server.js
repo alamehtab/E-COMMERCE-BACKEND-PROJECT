@@ -3,6 +3,7 @@ const mongoose = require("mongoose")
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
+const cookieParser = require("cookie-parser")
 // const mongoSanitize = require("express-mongo-sanitize");
 // const xss = require("xss-clean");
 require("dotenv").config();
@@ -32,6 +33,7 @@ app.use(cors({
 }));
 app.use(helmet());
 app.use(morgan("dev"));
+app.use(cookieParser())
 // app.use(mongoSanitize());
 // app.use(xss());
 app.use("/api/auth", authRoutes);

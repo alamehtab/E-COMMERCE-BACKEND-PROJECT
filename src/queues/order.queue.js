@@ -1,5 +1,5 @@
 const { Queue } = require("bullmq");
-const bullRedis = require("../config/bullRedis");
+const bullRedis = require("../config/bullRedisTemp");
 
 const orderQueue = new Queue("orderQueue", {
     connection: bullRedis,

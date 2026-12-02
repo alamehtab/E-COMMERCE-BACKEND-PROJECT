@@ -23,17 +23,15 @@ exports.registerUser = async (req, res) => {
             password: hashedPassword,
             role
         });
-        const accessToken = await generateAccessToken(user._id, user.email, user.role)
-        const refreshToken = await generateRefreshToken(user._id)
+        const accessToken = generateAccessToken(user._id, user.email, user.role)
+        const refreshToken = generateRefreshToken(user._id)
         user.refreshToken = refreshToken
         await user.save()
         res.cookie("refreshToken", refreshToken, {
             httpOnly: true,
-            secure: false,
+            secure: true,
             sameSite: "strict"
         })
-        await sendMail(email, "Registeration Successful", "Congratulation! You have registered your account successfully.")
-        await sendSMS(user.phone, "Registeration Successful!")
         return res.status(201).json({
             success: true,
             message: "User registered successfully",
@@ -126,7 +124,6 @@ exports.resetPassword = async (req, res) => {
         user.resetOtpExpiry = undefined
         await user.save()
         await sendMail(user.email, "Reset Successful", "Your password was changed!")
-        await sendSMS(user.phone, "Your password was changed!")
         return res.status(200).json({ message: "Your password was changed!" })
     } catch (error) {
         return res.status(500).json({ message: error.message })

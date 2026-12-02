@@ -1,10 +1,10 @@
-const jwt=require("jsonwebtoken")
+const jwt = require("jsonwebtoken")
 
-const generateRefreshToken=async(userId)=>{
+const generateRefreshToken = (userId) => {
     return jwt.sign(
-        {id:userId},
+        { id: userId },
         process.env.JWT_REFRESH_SECRET,
-        {expiresIn:"7d"}
+        { expiresIn: "7d" }
     )
 }
 module.exports = generateRefreshToken;
