@@ -69,12 +69,17 @@ exports.getProducts = async (req, res) => {
             }
         }
 
-        const totalProducts = await Product.countDocuments(filter)
+        const [totalProducts, products] = await Promise.all([
+            Product.countDocuments(filter),
+            Product.find(filter)
+                .select("title description price stock sold category images ratings numOfReviews createdAt")
+                .populate("category", "name")
+                .sort(sortObject)
+                .skip(skip)
+                .limit(limit)
+                .lean()
+        ])
 
-        const products = await Product.find(filter)
-            .sort(sortObject)
-            .skip(skip)
-            .limit(limit)
         const response = {
             totalProducts,
             currentPage: page,
